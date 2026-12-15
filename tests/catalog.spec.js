@@ -270,3 +270,96 @@ test('CAT-15 Изменение размера страницы обновляе
   await expect(range).toHaveText(`1 – ${visibleProducts} of ${totalProducts}`);
   await expect(catalog.getByRole('article')).toHaveCount(visibleProducts);
 });
+
+const bananaReviewText = 'Fry liked it too.';
+
+async function openBananaReviews(catalog) {
+  const details = await openProductDetails(catalog, 'Banana Juice (1000ml)');
+  const reviews = details.getByRole('button', { name: 'Reviews (1)', exact: true });
+  await reviews.click();
+  return { details, reviews };
+}
+
+test('CAT-16 В карточке видны автор, текст и счётчик отзывов', async ({ catalog }) => {
+  const { details, reviews } = await openBananaReviews(catalog);
+
+  await expect(reviews).toHaveAttribute('aria-expanded', 'true');
+  await expect(details.getByText('bender@juice-sh.op', { exact: true })).toBeVisible();
+  await expect(details.getByText(bananaReviewText, { exact: true })).toBeVisible();
+});
+
+test('CAT-17 Отзыв скрывается и появляется при повторном раскрытии', async ({ catalog }) => {
+  const { details, reviews } = await openBananaReviews(catalog);
+  const review = details.getByText(bananaReviewText, { exact: true });
+  await expect(review).toBeVisible();
+
+  await reviews.click();
+  await expect(reviews).toHaveAttribute('aria-expanded', 'false');
+  await expect(review).toBeHidden();
+
+  await reviews.click();
+  await expect(reviews).toHaveAttribute('aria-expanded', 'true');
+  await expect(review).toBeVisible();
+});
+
+test('CAT-18 При смене товара с отзывом на товар без отзывов блок пуст', async ({ catalog }) => {
+  const { details: banana } = await openBananaReviews(catalog);
+  await expect(banana.getByText(bananaReviewText, { exact: true })).toBeVisible();
+  await banana.getByRole('button', { name: 'Close Dialog', exact: true }).click();
+  await expect(banana).toBeHidden();
+
+  const details = await openProductDetails(catalog, 'Apple Pomace');
+  const reviews = details.getByRole('button', { name: 'Reviews (0)', exact: true });
+  await reviews.click();
+
+  await expect(reviews).toHaveAttribute('aria-expanded', 'true');
+  await expect(details.getByText('There is no review for this product yet.', { exact: true })).toBeVisible();
+  await expect(details.getByText(bananaReviewText, { exact: true })).toBeHidden();
+  await expect(details.getByRole('list')).toHaveCount(0);
+});
+
+test('CAT-19 Гость не может оценить полезность отзыва', async ({ catalog }) => {
+  const { details } = await openBananaReviews(catalog);
+  const helpful = details.getByRole('button', { name: 'Rate a helpful review', exact: true });
+
+  await expect(helpful).toBeVisible();
+  await expect(helpful).toBeDisabled();
+});
+
+test('CAT-20 С последней страницы максимальный размер показывает весь каталог', async ({ catalog }) => {
+  const range = catalog.getByRole('status');
+  const previous = catalog.getByRole('button', { name: 'Previous page', exact: true });
+  const next = catalog.getByRole('button', { name: 'Next page', exact: true });
+  const productNames = catalog.getByRole('article').locator('.name');
+  const pageSize = catalog.getByRole('combobox', { name: 'Items per page:', exact: true });
+  const options = catalog.getByRole('listbox', { name: 'Items per page:', exact: true });
+
+  await expect(pageSize).toHaveText('15');
+  await expect(range).toHaveText('1 – 15 of 46');
+  await expect(productNames).toHaveCount(15);
+  const allProducts = await productNames.allTextContents();
+
+  for (const [expectedRange, productCount] of [
+    ['16 – 30 of 46', 15],
+    ['31 – 45 of 46', 15],
+    ['46 – 46 of 46', 1],
+  ]) {
+    await next.click();
+    await expect(range).toHaveText(expectedRange);
+    await expect(productNames).toHaveCount(productCount);
+    allProducts.push(...await productNames.allTextContents());
+  }
+  expect(new Set(allProducts).size).toBe(46);
+  await expect(next).toBeDisabled();
+
+  await pageSize.press('Enter');
+  const maximum = options.getByRole('option').last();
+  await expect(maximum).toHaveText('60');
+  await maximum.click();
+
+  await expect(pageSize).toHaveText('60');
+  await expect(range).toHaveText('1 – 46 of 46');
+  await expect(productNames).toHaveText(allProducts);
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeDisabled();
+});
