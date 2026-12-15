@@ -169,3 +169,104 @@ test('CAT-10 В карточке отображается количество �
 
   await expect(bonus.getByText('500', { exact: true })).toBeVisible();
 });
+
+const firstPageProducts = [
+  'Apple Juice (1000ml)',
+  'Apple Pomace',
+  'Banana Juice (1000ml)',
+  'Basil Smoothie',
+  'Berry Juice (1000ml)',
+  'Best Juice Shop Salesman Artwork',
+  'Bragă (500ml)',
+  'Carrot Juice (1000ml)',
+  'Dragonfruit Juice (500ml)',
+  'Eggfruit Juice (500ml)',
+  'Elderflower Cordial (500ml)',
+  'Fruit Press',
+  'Grape Juice (1000ml)',
+  'Green Smoothie',
+  'Juice Shop "Permafrost" 2020 Edition',
+];
+
+const secondPageProducts = [
+  'Lemon Juice (500ml)',
+  'Melon Bike (Comeback-Product 2018 Edition)',
+  'Melon Juice (1000ml)',
+  'OWASP Juice Shop "King of the Hill" Facemask',
+  'OWASP Juice Shop CTF Girlie-Shirt',
+  'OWASP Juice Shop Card (non-foil)',
+  'OWASP Juice Shop Coaster (10pcs)',
+  'OWASP Juice Shop Holographic Sticker',
+  'OWASP Juice Shop Hoodie',
+  'OWASP Juice Shop Iron-Ons (16pcs)',
+  'OWASP Juice Shop LEGO™ Tower',
+  'OWASP Juice Shop Logo (3D-printed)',
+  'OWASP Juice Shop Magnets (16pcs)',
+  'OWASP Juice Shop Mug',
+  'OWASP Juice Shop Sticker Page',
+];
+
+test('CAT-11 Переход вперёд показывает диапазон и товары второй страницы', async ({ catalog }) => {
+  const range = catalog.getByRole('status');
+  const productNames = catalog.getByRole('article').locator('.name');
+
+  await expect(range).toHaveText('1 – 15 of 46');
+  await catalog.getByRole('button', { name: 'Next page', exact: true }).click();
+
+  await expect(range).toHaveText('16 – 30 of 46');
+  await expect(productNames).toHaveText(secondPageProducts, { useInnerText: true });
+});
+
+test('CAT-12 Возврат со второй страницы восстанавливает состав первой', async ({ catalog }) => {
+  const range = catalog.getByRole('status');
+  const productNames = catalog.getByRole('article').locator('.name');
+
+  await expect(range).toHaveText('1 – 15 of 46');
+  await catalog.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(range).toHaveText('16 – 30 of 46');
+  await catalog.getByRole('button', { name: 'Previous page', exact: true }).click();
+
+  await expect(range).toHaveText('1 – 15 of 46');
+  await expect(productNames).toHaveText(firstPageProducts, { useInnerText: true });
+});
+
+test('CAT-13 На первой странице переход назад недоступен', async ({ catalog }) => {
+  const previous = catalog.getByRole('button', { name: 'Previous page', exact: true });
+
+  await expect(catalog.getByRole('status')).toHaveText('1 – 15 of 46');
+  await expect(previous).toBeVisible();
+  await expect(previous).toBeDisabled();
+});
+
+test('CAT-14 На последней странице переход вперёд недоступен', async ({ catalog }) => {
+  const range = catalog.getByRole('status');
+  const next = catalog.getByRole('button', { name: 'Next page', exact: true });
+
+  await expect(range).toHaveText('1 – 15 of 46');
+  for (const expectedRange of ['16 – 30 of 46', '31 – 45 of 46', '46 – 46 of 46']) {
+    await next.click();
+    await expect(range).toHaveText(expectedRange);
+  }
+
+  await expect(next).toBeVisible();
+  await expect(next).toBeDisabled();
+});
+
+test('CAT-15 Изменение размера страницы обновляет диапазон и число товаров', async ({ catalog }) => {
+  const range = catalog.getByRole('status');
+  const pageSize = catalog.getByRole('combobox', { name: 'Items per page:', exact: true });
+  const options = catalog.getByRole('listbox', { name: 'Items per page:', exact: true });
+  const totalProducts = 46;
+
+  await expect(range).toHaveText(/^\s*1\s*–\s*\d+\s+of\s+46\s*$/);
+  await pageSize.press('Enter');
+  const alternative = options.getByRole('option', { name: /^\d+$/, selected: false }).first();
+  await expect(alternative).toBeVisible();
+  const selectedSize = (await alternative.innerText()).trim();
+  await alternative.click();
+
+  const visibleProducts = Math.min(Number(selectedSize), totalProducts);
+  await expect(pageSize).toHaveText(selectedSize);
+  await expect(range).toHaveText(`1 – ${visibleProducts} of ${totalProducts}`);
+  await expect(catalog.getByRole('article')).toHaveCount(visibleProducts);
+});
